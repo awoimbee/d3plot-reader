@@ -1,1 +1,48 @@
-/target
+# Rust build artifacts
+/target/
+**/*.rs.bk
+*.pdb
+
+# Cargo.lock for libraries (keep for binaries)
+# Cargo.lock
+
+# IDE and editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Documentation build
+/doc/
+
+# Test artifacts
+*.profraw
+*.profdata
+
+# Benchmark results
+/bench_results/
+
+# Coverage reports
+/coverage/
+cobertura.xml
+tarpaulin-report.html
+
+# Example d3plot files (typically large binary files)
+*.d3plot
+*.d3plot[0-9][0-9]
+d3plot
+d3plot[0-9][0-9]
+
+# Temporary files
+*.tmp
+*.bak
+
+# Package files
+*.crate
+
+# Flamegraph output
+flamegraph.svg
+perf.data
+perf.data.old

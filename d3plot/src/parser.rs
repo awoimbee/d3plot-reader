@@ -242,7 +242,7 @@ pub fn parse_geometry_section<'a>(
     header: &'a Header,
 ) -> IResult<&'a [u8], (Vec<(f32, f32, f32)>, Vec<i64>, GeometryElements)> {
     let n_nodes = header.numnp() as usize;
-    let n_solids = header.nel8().abs() as usize;
+    let n_solids = header.nel8().unsigned_abs() as usize;
     let n_thick_shells = header.nelth() as usize;
     let n_beams = header.nel2() as usize;
     let n_shells = header.nel4() as usize;
@@ -352,8 +352,8 @@ fn parse_solid_elements(input: &[u8], n_elements: usize) -> IResult<&[u8], Vec<S
                 i,
                 SolidElement {
                     node_indices: [
-                        nodes[0], nodes[1], nodes[2], nodes[3],
-                        nodes[4], nodes[5], nodes[6], nodes[7],
+                        nodes[0], nodes[1], nodes[2], nodes[3], nodes[4], nodes[5], nodes[6],
+                        nodes[7],
                     ],
                     part_id,
                 },
@@ -376,8 +376,8 @@ fn parse_thick_shell_elements(
                 i,
                 ThickShellElement {
                     node_indices: [
-                        nodes[0], nodes[1], nodes[2], nodes[3],
-                        nodes[4], nodes[5], nodes[6], nodes[7],
+                        nodes[0], nodes[1], nodes[2], nodes[3], nodes[4], nodes[5], nodes[6],
+                        nodes[7],
                     ],
                     part_id,
                 },
@@ -396,7 +396,13 @@ fn parse_beam_elements(input: &[u8], n_elements: usize) -> IResult<&[u8], Vec<Be
             // Filter out zero orientation nodes
             let mut node_indices: Vec<i32> = nodes[..2].to_vec();
             node_indices.extend(nodes[2..].iter().filter(|&&n| n != 0).copied());
-            Ok((i, BeamElement { node_indices, part_id }))
+            Ok((
+                i,
+                BeamElement {
+                    node_indices,
+                    part_id,
+                },
+            ))
         },
         n_elements,
     )(input)
@@ -425,22 +431,19 @@ fn parse_user_ids<'a>(input: &'a [u8], header: &'a Header) -> IResult<&'a [u8], 
     // This is a simplified version - the full implementation would parse
     // the complete numbering section with NSORT, NSRH, etc.
     let n_nodes = header.numnp() as usize;
-    
+
     // Skip numbering header (10 words)
     let (input, _) = count(le_i32, 10)(input)?;
-    
+
     // Read node IDs
     let (input, node_ids) = count(le_i32, n_nodes)(input)?;
     let node_ids_i64 = node_ids.into_iter().map(|id| id as i64).collect();
-    
+
     Ok((input, node_ids_i64))
 }
 
 /// Parse a complete state
-pub fn parse_state<'a>(
-    input: &'a [u8],
-    header: &'a Header,
-) -> IResult<&'a [u8], StateData> {
+pub fn parse_state<'a>(input: &'a [u8], header: &'a Header) -> IResult<&'a [u8], StateData> {
     let n_nodes = header.numnp() as usize;
     let _n_dimensions = 3; // Always 3D coordinates
 
@@ -542,10 +545,13 @@ pub struct StateData {
 }
 
 /// Parse solid element state data
-fn parse_solid_state_data<'a>(input: &'a [u8], header: &'a Header) -> IResult<&'a [u8], Vec<Vec<f32>>> {
-    let n_solids = header.nel8().abs() as usize;
+fn parse_solid_state_data<'a>(
+    input: &'a [u8],
+    header: &'a Header,
+) -> IResult<&'a [u8], Vec<Vec<f32>>> {
+    let n_solids = header.nel8().unsigned_abs() as usize;
     let n_vars = header.nv3d() as usize;
-    
+
     if n_solids == 0 || n_vars == 0 {
         return Ok((input, Vec::new()));
     }
@@ -557,14 +563,17 @@ fn parse_solid_state_data<'a>(input: &'a [u8], header: &'a Header) -> IResult<&'
         },
         n_solids,
     )(input)?;
-    
+
     Ok(result)
 }
 
 /// Parse shell element state data
-fn parse_shell_state_data<'a>(input: &'a [u8], header: &'a Header) -> IResult<&'a [u8], Vec<Vec<f32>>> {
+fn parse_shell_state_data<'a>(
+    input: &'a [u8],
+    header: &'a Header,
+) -> IResult<&'a [u8], Vec<Vec<f32>>> {
     let n_shells = header.nel4() as usize;
-    
+
     if n_shells == 0 {
         return Ok((input, Vec::new()));
     }
@@ -574,7 +583,7 @@ fn parse_shell_state_data<'a>(input: &'a [u8], header: &'a Header) -> IResult<&'
     // - Multiple integration points (NEIPH)
     // - History variables (NEIPS)
     // - Stress/strain data based on IOSHL flags
-    
+
     let nv2d = 6; // Simplified: 6 stress components per shell
     let n_integration_points = header.neiph().max(1) as usize;
     let vars_per_shell = nv2d * n_integration_points;
@@ -586,14 +595,17 @@ fn parse_shell_state_data<'a>(input: &'a [u8], header: &'a Header) -> IResult<&'
         },
         n_shells,
     )(input)?;
-    
+
     Ok(result)
 }
 
 /// Parse beam element state data
-fn parse_beam_state_data<'a>(input: &'a [u8], header: &'a Header) -> IResult<&'a [u8], Vec<Vec<f32>>> {
+fn parse_beam_state_data<'a>(
+    input: &'a [u8],
+    header: &'a Header,
+) -> IResult<&'a [u8], Vec<Vec<f32>>> {
     let n_beams = header.nel2() as usize;
-    
+
     if n_beams == 0 {
         return Ok((input, Vec::new()));
     }
@@ -608,7 +620,7 @@ fn parse_beam_state_data<'a>(input: &'a [u8], header: &'a Header) -> IResult<&'a
         },
         n_beams,
     )(input)?;
-    
+
     Ok(result)
 }
 

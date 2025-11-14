@@ -1,0 +1,26 @@
+[package]
+name = "d3plot"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors = ["Your Name <your.email@example.com>"]
+description = "A Rust library for reading LS-DYNA d3plot files"
+keywords = ["ls-dyna", "d3plot", "fem", "engineering", "simulation"]
+categories = ["parser-implementations", "science"]
+
+[lib]
+name = "d3plot"
+path = "src/lib.rs"
+
+[[bin]]
+name = "d3plot-info"
+path = "src/bin/d3plot_info.rs"
+required-features = []
+
+[dependencies]
+byteorder.workspace = true
+thiserror.workspace = true
+nom.workspace = true
+
+[dev-dependencies]

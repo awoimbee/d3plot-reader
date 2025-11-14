@@ -1,26 +1,15 @@
-[package]
-name = "d3plot-rs"
+[workspace]
+members = ["d3plot", "d3plot-py"]
+resolver = "2"
+
+[workspace.package]
 version = "0.1.0"
 edition = "2021"
-authors = ["Your Name <your.email@example.com>"]
-description = "A Rust library for reading LS-DYNA d3plot files"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/yourusername/d3plot-rs"
-keywords = ["ls-dyna", "d3plot", "fem", "engineering", "simulation"]
-categories = ["parser-implementations", "science"]
 
-[lib]
-name = "d3plot"
-path = "src/lib.rs"
-
-[[bin]]
-name = "d3plot-info"
-path = "src/bin/d3plot_info.rs"
-required-features = []
-
-[dependencies]
+[workspace.dependencies]
 byteorder = "1.5"
 thiserror = "1.0"
 nom = "7.1"
-
-[dev-dependencies]
+pyo3 = { version = "0.22", features = ["extension-module"] }

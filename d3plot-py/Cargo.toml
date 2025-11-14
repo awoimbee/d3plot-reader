@@ -1,0 +1,20 @@
+[package]
+name = "d3plot-py"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors = ["Your Name <your.email@example.com>"]
+description = "Python bindings for d3plot: A library for reading LS-DYNA d3plot files"
+
+[lib]
+name = "d3plot_py"
+crate-type = ["cdylib"]
+
+[dependencies]
+d3plot = { path = "../d3plot" }
+pyo3.workspace = true
+
+[profile.release]
+lto = true
+codegen-units = 1

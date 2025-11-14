@@ -71,10 +71,10 @@ impl D3plot {
 
         // Read header
         let header = reader.read_header()?;
-        
+
         // Read geometry
         let geometry = reader.read_geometry(&header)?;
-        
+
         // Read all states
         let states = reader.read_all_states(&header, &geometry)?;
 

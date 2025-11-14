@@ -5,10 +5,10 @@
 //! multiple file families (d3plot, d3plot01, d3plot02, etc.).
 
 use crate::error::{D3plotError, Result};
-use crate::geometry::{Geometry, Node, Element};
+use crate::geometry::{Element, Geometry, Node};
 use crate::header::Header;
 use crate::parser;
-use crate::state::{State, NodeData, ElementData};
+use crate::state::{ElementData, NodeData, State};
 
 use std::fs::File;
 use std::io::{BufReader, Read};
@@ -161,7 +161,7 @@ impl D3plotReader {
     /// Read geometry data
     pub fn read_geometry(&mut self, header: &Header) -> Result<Geometry> {
         let n_nodes = header.numnp() as usize;
-        let n_solids = header.nel8().abs() as usize;
+        let n_solids = header.nel8().unsigned_abs() as usize;
         let n_shells = header.nel4() as usize;
         let n_beams = header.nel2() as usize;
         let n_thick_shells = header.nelth() as usize;
@@ -172,7 +172,11 @@ impl D3plotReader {
         // Solids: 9 ints per element (8 nodes + 1 part_id)
         let solid_size = n_solids * 9 * self.word_size;
         // Extra nodes for 10-node tets: 2 ints per solid if nel8 < 0
-        let extra_node_size = if header.nel8() < 0 { n_solids * 2 * self.word_size } else { 0 };
+        let extra_node_size = if header.nel8() < 0 {
+            n_solids * 2 * self.word_size
+        } else {
+            0
+        };
         // Thick shells: 9 ints per element (8 nodes + 1 part_id)
         let thick_shell_size = n_thick_shells * 9 * self.word_size;
         // Beams: 6 ints per element (5 nodes + 1 part_id)
@@ -180,27 +184,25 @@ impl D3plotReader {
         // Shells: 5 ints per element (4 nodes + 1 part_id)
         let shell_size = n_shells * 5 * self.word_size;
 
-        let geometry_size = node_coord_size + solid_size + extra_node_size + 
-                           thick_shell_size + beam_size + shell_size;
+        let geometry_size = node_coord_size
+            + solid_size
+            + extra_node_size
+            + thick_shell_size
+            + beam_size
+            + shell_size;
 
         // Read the geometry buffer
         let buffer = self.read_buffer(geometry_size)?;
 
         // Parse geometry using nom
-        let (_, (node_coords, node_ids, geometry_elements)) = 
-            parser::parse_geometry_section(&buffer, header)
-                .map_err(|e| D3plotError::invalid_format(
-                    format!("Failed to parse geometry: {:?}", e)
-                ))?;
+        let (_, (node_coords, node_ids, geometry_elements)) =
+            parser::parse_geometry_section(&buffer, header).map_err(|e| {
+                D3plotError::invalid_format(format!("Failed to parse geometry: {:?}", e))
+            })?;
 
         // Create geometry structure
-        let mut geometry = Geometry::with_capacity(
-            n_nodes,
-            n_solids,
-            n_shells,
-            n_beams,
-            n_thick_shells,
-        );
+        let mut geometry =
+            Geometry::with_capacity(n_nodes, n_solids, n_shells, n_beams, n_thick_shells);
 
         // Add nodes
         for (i, &(x, y, z)) in node_coords.iter().enumerate() {
@@ -227,52 +229,37 @@ impl D3plotReader {
         // Add thick shell elements
         for tshell in geometry_elements.thick_shells {
             let nodes: Vec<i64> = tshell.node_indices.iter().map(|&n| n as i64).collect();
-            let elem = Element::new_thick_shell(
-                0,
-                tshell.part_id,
-                tshell.part_id,
-                nodes,
-            )?;
+            let elem = Element::new_thick_shell(0, tshell.part_id, tshell.part_id, nodes)?;
             geometry.add_thick_shell(elem)?;
         }
 
         // Add beam elements
         for beam in geometry_elements.beams {
             let nodes: Vec<i64> = beam.node_indices.iter().map(|&n| n as i64).collect();
-            let elem = Element::new_beam(
-                0,
-                beam.part_id,
-                beam.part_id,
-                nodes,
-            )?;
+            let elem = Element::new_beam(0, beam.part_id, beam.part_id, nodes)?;
             geometry.add_beam(elem)?;
         }
 
         // Add shell elements
         for shell in geometry_elements.shells {
             let nodes: Vec<i64> = shell.node_indices.iter().map(|&n| n as i64).collect();
-            let elem = Element::new_shell(
-                0,
-                shell.part_id,
-                shell.part_id,
-                nodes,
-            )?;
+            let elem = Element::new_shell(0, shell.part_id, shell.part_id, nodes)?;
             geometry.add_shell(elem)?;
         }
 
         Ok(geometry)
     }
-    
+
     /// Read a single state
     pub fn read_state(&mut self, header: &Header, _geometry: &Geometry) -> Result<State> {
         let n_nodes = header.numnp() as usize;
         let n_dimensions = 3;
-        
+
         // Calculate state data size
         let mut state_size = self.word_size; // time
         state_size += header.nglbv() as usize * self.word_size; // global vars
         state_size += n_nodes * n_dimensions * self.word_size; // displacements
-        
+
         if header.has_temperatures() {
             state_size += n_nodes * self.word_size;
         }
@@ -282,12 +269,12 @@ impl D3plotReader {
         if header.has_accelerations() {
             state_size += n_nodes * n_dimensions * self.word_size;
         }
-        
+
         // Add element data sizes (simplified)
-        let n_solids = header.nel8().abs() as usize;
+        let n_solids = header.nel8().unsigned_abs() as usize;
         let n_shells = header.nel4() as usize;
         let n_beams = header.nel2() as usize;
-        
+
         if n_solids > 0 && header.nv3d() > 0 {
             state_size += n_solids * header.nv3d() as usize * self.word_size;
         }
@@ -299,25 +286,23 @@ impl D3plotReader {
         if n_beams > 0 {
             state_size += n_beams * 6 * self.word_size; // Simplified
         }
-        
+
         // Read the state buffer
         let buffer = self.read_buffer(state_size)?;
-        
+
         // Parse state using nom
         let (_, state_data) = parser::parse_state(&buffer, header)
-            .map_err(|e| D3plotError::invalid_format(
-                format!("Failed to parse state: {:?}", e)
-            ))?;
-        
+            .map_err(|e| D3plotError::invalid_format(format!("Failed to parse state: {:?}", e)))?;
+
         // Create NodeData from parsed data
         let mut node_data = NodeData::new(state_data.node_displacements);
         node_data.velocities = state_data.node_velocities;
         node_data.accelerations = state_data.node_accelerations;
         node_data.temperatures = state_data.node_temperatures;
-        
+
         let mut state = State::new(state_data.time, node_data);
         state.global_data = state_data.global_vars;
-        
+
         // Add element data
         if !state_data.solid_data.is_empty() {
             state.solid_data = Some(ElementData::new("solid".to_string(), state_data.solid_data));
@@ -328,18 +313,14 @@ impl D3plotReader {
         if !state_data.beam_data.is_empty() {
             state.beam_data = Some(ElementData::new("beam".to_string(), state_data.beam_data));
         }
-        
+
         Ok(state)
     }
 
     /// Read all states from the file
-    pub fn read_all_states(
-        &mut self,
-        header: &Header,
-        geometry: &Geometry,
-    ) -> Result<Vec<State>> {
+    pub fn read_all_states(&mut self, header: &Header, geometry: &Geometry) -> Result<Vec<State>> {
         let mut states = Vec::new();
-        
+
         // Try to read states until we hit EOF on all files
         loop {
             match self.read_state(header, geometry) {
@@ -355,13 +336,17 @@ impl D3plotReader {
                     if states.is_empty() {
                         return Err(e);
                     } else {
-                        eprintln!("Warning: Error reading state (returning {} states read so far): {}", states.len(), e);
+                        eprintln!(
+                            "Warning: Error reading state (returning {} states read so far): {}",
+                            states.len(),
+                            e
+                        );
                         break;
                     }
                 }
             }
         }
-        
+
         Ok(states)
     }
 

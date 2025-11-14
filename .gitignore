@@ -32,8 +32,6 @@ tarpaulin-report.html
 # Example d3plot files (typically large binary files)
 *.d3plot
 *.d3plot[0-9][0-9]
-d3plot
-d3plot[0-9][0-9]
 
 # Temporary files
 *.tmp

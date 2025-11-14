@@ -236,6 +236,382 @@ pub fn parse_header(input: &[u8]) -> IResult<&[u8], Header> {
     Ok((input, header))
 }
 
+/// Parse a complete geometry section
+pub fn parse_geometry_section<'a>(
+    input: &'a [u8],
+    header: &'a Header,
+) -> IResult<&'a [u8], (Vec<(f32, f32, f32)>, Vec<i64>, GeometryElements)> {
+    let n_nodes = header.numnp() as usize;
+    let n_solids = header.nel8().abs() as usize;
+    let n_thick_shells = header.nelth() as usize;
+    let n_beams = header.nel2() as usize;
+    let n_shells = header.nel4() as usize;
+    let has_extra_nodes = header.nel8() < 0;
+
+    // Parse node coordinates (X, Y, Z for each node)
+    let (input, node_coords) = parse_node_coordinates(input, n_nodes)?;
+
+    // Parse solid elements (8 nodes + 1 part_id = 9 integers per element)
+    let (input, solid_elements) = if n_solids > 0 {
+        parse_solid_elements(input, n_solids)?
+    } else {
+        (input, Vec::new())
+    };
+
+    // Parse extra nodes for 10-node tetrahedrons if present
+    let (input, _extra_nodes) = if has_extra_nodes {
+        count(count(le_i32, 2), n_solids)(input)?
+    } else {
+        (input, Vec::new())
+    };
+
+    // Parse thick shell elements (8 nodes + 1 part_id = 9 integers per element)
+    let (input, thick_shell_elements) = if n_thick_shells > 0 {
+        parse_thick_shell_elements(input, n_thick_shells)?
+    } else {
+        (input, Vec::new())
+    };
+
+    // Parse beam elements (5 nodes (2 main + 3 orientation) + 1 part_id = 6 integers per element)
+    let (input, beam_elements) = if n_beams > 0 {
+        parse_beam_elements(input, n_beams)?
+    } else {
+        (input, Vec::new())
+    };
+
+    // Parse shell elements (4 nodes + 1 part_id = 5 integers per element)
+    let (input, shell_elements) = if n_shells > 0 {
+        parse_shell_elements(input, n_shells)?
+    } else {
+        (input, Vec::new())
+    };
+
+    // Parse user IDs if present
+    let (input, node_ids) = if header.narbs() != 0 {
+        parse_user_ids(input, header)?
+    } else {
+        // Generate sequential IDs (1-indexed as in Fortran)
+        let ids = (1..=n_nodes as i64).collect();
+        (input, ids)
+    };
+
+    let geometry_elements = GeometryElements {
+        solids: solid_elements,
+        thick_shells: thick_shell_elements,
+        beams: beam_elements,
+        shells: shell_elements,
+    };
+
+    Ok((input, (node_coords, node_ids, geometry_elements)))
+}
+
+/// Geometry elements structure
+#[derive(Debug, Clone)]
+pub struct GeometryElements {
+    pub solids: Vec<SolidElement>,
+    pub thick_shells: Vec<ThickShellElement>,
+    pub beams: Vec<BeamElement>,
+    pub shells: Vec<ShellElement>,
+}
+
+/// Solid element data
+#[derive(Debug, Clone)]
+pub struct SolidElement {
+    pub node_indices: [i32; 8],
+    pub part_id: i32,
+}
+
+/// Thick shell element data
+#[derive(Debug, Clone)]
+pub struct ThickShellElement {
+    pub node_indices: [i32; 8],
+    pub part_id: i32,
+}
+
+/// Beam element data
+#[derive(Debug, Clone)]
+pub struct BeamElement {
+    pub node_indices: Vec<i32>, // 2-5 nodes
+    pub part_id: i32,
+}
+
+/// Shell element data
+#[derive(Debug, Clone)]
+pub struct ShellElement {
+    pub node_indices: [i32; 4],
+    pub part_id: i32,
+}
+
+/// Parse solid elements
+fn parse_solid_elements(input: &[u8], n_elements: usize) -> IResult<&[u8], Vec<SolidElement>> {
+    count(
+        |i| {
+            let (i, nodes) = count(le_i32, 8)(i)?;
+            let (i, part_id) = le_i32(i)?;
+            Ok((
+                i,
+                SolidElement {
+                    node_indices: [
+                        nodes[0], nodes[1], nodes[2], nodes[3],
+                        nodes[4], nodes[5], nodes[6], nodes[7],
+                    ],
+                    part_id,
+                },
+            ))
+        },
+        n_elements,
+    )(input)
+}
+
+/// Parse thick shell elements
+fn parse_thick_shell_elements(
+    input: &[u8],
+    n_elements: usize,
+) -> IResult<&[u8], Vec<ThickShellElement>> {
+    count(
+        |i| {
+            let (i, nodes) = count(le_i32, 8)(i)?;
+            let (i, part_id) = le_i32(i)?;
+            Ok((
+                i,
+                ThickShellElement {
+                    node_indices: [
+                        nodes[0], nodes[1], nodes[2], nodes[3],
+                        nodes[4], nodes[5], nodes[6], nodes[7],
+                    ],
+                    part_id,
+                },
+            ))
+        },
+        n_elements,
+    )(input)
+}
+
+/// Parse beam elements
+fn parse_beam_elements(input: &[u8], n_elements: usize) -> IResult<&[u8], Vec<BeamElement>> {
+    count(
+        |i| {
+            let (i, nodes) = count(le_i32, 5)(i)?;
+            let (i, part_id) = le_i32(i)?;
+            // Filter out zero orientation nodes
+            let mut node_indices: Vec<i32> = nodes[..2].to_vec();
+            node_indices.extend(nodes[2..].iter().filter(|&&n| n != 0).copied());
+            Ok((i, BeamElement { node_indices, part_id }))
+        },
+        n_elements,
+    )(input)
+}
+
+/// Parse shell elements
+fn parse_shell_elements(input: &[u8], n_elements: usize) -> IResult<&[u8], Vec<ShellElement>> {
+    count(
+        |i| {
+            let (i, nodes) = count(le_i32, 4)(i)?;
+            let (i, part_id) = le_i32(i)?;
+            Ok((
+                i,
+                ShellElement {
+                    node_indices: [nodes[0], nodes[1], nodes[2], nodes[3]],
+                    part_id,
+                },
+            ))
+        },
+        n_elements,
+    )(input)
+}
+
+/// Parse user IDs section
+fn parse_user_ids<'a>(input: &'a [u8], header: &'a Header) -> IResult<&'a [u8], Vec<i64>> {
+    // This is a simplified version - the full implementation would parse
+    // the complete numbering section with NSORT, NSRH, etc.
+    let n_nodes = header.numnp() as usize;
+    
+    // Skip numbering header (10 words)
+    let (input, _) = count(le_i32, 10)(input)?;
+    
+    // Read node IDs
+    let (input, node_ids) = count(le_i32, n_nodes)(input)?;
+    let node_ids_i64 = node_ids.into_iter().map(|id| id as i64).collect();
+    
+    Ok((input, node_ids_i64))
+}
+
+/// Parse a complete state
+pub fn parse_state<'a>(
+    input: &'a [u8],
+    header: &'a Header,
+) -> IResult<&'a [u8], StateData> {
+    let n_nodes = header.numnp() as usize;
+    let _n_dimensions = 3; // Always 3D coordinates
+
+    // Time value
+    let (input, time) = le_f32(input)?;
+
+    // Global variables
+    let n_global_vars = header.nglbv() as usize;
+    let (input, global_vars) = if n_global_vars > 0 {
+        count(le_f32, n_global_vars)(input)?
+    } else {
+        (input, Vec::new())
+    };
+
+    // Node displacements (always present)
+    let (input, node_displacements) = count(
+        |i| {
+            let (i, x) = le_f32(i)?;
+            let (i, y) = le_f32(i)?;
+            let (i, z) = le_f32(i)?;
+            Ok((i, [x, y, z]))
+        },
+        n_nodes,
+    )(input)?;
+
+    // Node temperatures (if present)
+    let (input, node_temperatures) = if header.has_temperatures() {
+        let (i, temps) = count(le_f32, n_nodes)(input)?;
+        (i, Some(temps))
+    } else {
+        (input, None)
+    };
+
+    // Node velocities (if present)
+    let (input, node_velocities) = if header.has_velocities() {
+        let (i, vels) = count(
+            |j| {
+                let (j, vx) = le_f32(j)?;
+                let (j, vy) = le_f32(j)?;
+                let (j, vz) = le_f32(j)?;
+                Ok((j, [vx, vy, vz]))
+            },
+            n_nodes,
+        )(input)?;
+        (i, Some(vels))
+    } else {
+        (input, None)
+    };
+
+    // Node accelerations (if present)
+    let (input, node_accelerations) = if header.has_accelerations() {
+        let (i, accs) = count(
+            |j| {
+                let (j, ax) = le_f32(j)?;
+                let (j, ay) = le_f32(j)?;
+                let (j, az) = le_f32(j)?;
+                Ok((j, [ax, ay, az]))
+            },
+            n_nodes,
+        )(input)?;
+        (i, Some(accs))
+    } else {
+        (input, None)
+    };
+
+    // Element data - simplified, would need full implementation for all element types
+    let (input, solid_data) = parse_solid_state_data(input, header)?;
+    let (input, shell_data) = parse_shell_state_data(input, header)?;
+    let (input, beam_data) = parse_beam_state_data(input, header)?;
+
+    Ok((
+        input,
+        StateData {
+            time,
+            global_vars,
+            node_displacements,
+            node_temperatures,
+            node_velocities,
+            node_accelerations,
+            solid_data,
+            shell_data,
+            beam_data,
+        },
+    ))
+}
+
+/// State data structure
+#[derive(Debug, Clone)]
+pub struct StateData {
+    pub time: f32,
+    pub global_vars: Vec<f32>,
+    pub node_displacements: Vec<[f32; 3]>,
+    pub node_temperatures: Option<Vec<f32>>,
+    pub node_velocities: Option<Vec<[f32; 3]>>,
+    pub node_accelerations: Option<Vec<[f32; 3]>>,
+    pub solid_data: Vec<Vec<f32>>,
+    pub shell_data: Vec<Vec<f32>>,
+    pub beam_data: Vec<Vec<f32>>,
+}
+
+/// Parse solid element state data
+fn parse_solid_state_data<'a>(input: &'a [u8], header: &'a Header) -> IResult<&'a [u8], Vec<Vec<f32>>> {
+    let n_solids = header.nel8().abs() as usize;
+    let n_vars = header.nv3d() as usize;
+    
+    if n_solids == 0 || n_vars == 0 {
+        return Ok((input, Vec::new()));
+    }
+
+    let result = count(
+        move |i| {
+            let (i, vars) = count(le_f32, n_vars)(i)?;
+            Ok((i, vars))
+        },
+        n_solids,
+    )(input)?;
+    
+    Ok(result)
+}
+
+/// Parse shell element state data
+fn parse_shell_state_data<'a>(input: &'a [u8], header: &'a Header) -> IResult<&'a [u8], Vec<Vec<f32>>> {
+    let n_shells = header.nel4() as usize;
+    
+    if n_shells == 0 {
+        return Ok((input, Vec::new()));
+    }
+
+    // Shell data is complex with integration points
+    // This is a simplified version - full implementation would handle:
+    // - Multiple integration points (NEIPH)
+    // - History variables (NEIPS)
+    // - Stress/strain data based on IOSHL flags
+    
+    let nv2d = 6; // Simplified: 6 stress components per shell
+    let n_integration_points = header.neiph().max(1) as usize;
+    let vars_per_shell = nv2d * n_integration_points;
+
+    let result = count(
+        move |i| {
+            let (i, vars) = count(le_f32, vars_per_shell)(i)?;
+            Ok((i, vars))
+        },
+        n_shells,
+    )(input)?;
+    
+    Ok(result)
+}
+
+/// Parse beam element state data
+fn parse_beam_state_data<'a>(input: &'a [u8], header: &'a Header) -> IResult<&'a [u8], Vec<Vec<f32>>> {
+    let n_beams = header.nel2() as usize;
+    
+    if n_beams == 0 {
+        return Ok((input, Vec::new()));
+    }
+
+    // Beam variables - simplified
+    let nv1d = 6; // Typical: axial force, shear forces, moments
+
+    let result = count(
+        move |i| {
+            let (i, vars) = count(le_f32, nv1d)(i)?;
+            Ok((i, vars))
+        },
+        n_beams,
+    )(input)?;
+    
+    Ok(result)
+}
+
 /// Parse node coordinates (after geometry section header)
 pub fn parse_node_coordinates(
     input: &[u8],
@@ -364,7 +740,7 @@ mod tests {
     }
 
     #[test]
-    fn test_parse_node_ids() {
+    fn test_parse_node_ids_simple() {
         let mut data = Vec::new();
         data.extend_from_slice(&1i32.to_le_bytes());
         data.extend_from_slice(&2i32.to_le_bytes());
@@ -372,6 +748,22 @@ mod tests {
 
         let (remaining, ids) = parse_node_ids(&data, 3, false).unwrap();
         assert_eq!(ids, vec![1, 2, 3]);
+        assert_eq!(remaining.len(), 0);
+    }
+
+    #[test]
+    fn test_parse_shell_elements() {
+        let mut data = Vec::new();
+        // Shell 1: nodes 1,2,3,4, part 1
+        for node in 1i32..=4i32 {
+            data.extend_from_slice(&node.to_le_bytes());
+        }
+        data.extend_from_slice(&1i32.to_le_bytes());
+
+        let (remaining, shells) = parse_shell_elements(&data, 1).unwrap();
+        assert_eq!(shells.len(), 1);
+        assert_eq!(shells[0].node_indices, [1, 2, 3, 4]);
+        assert_eq!(shells[0].part_id, 1);
         assert_eq!(remaining.len(), 0);
     }
 }

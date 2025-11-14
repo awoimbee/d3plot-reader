@@ -71,27 +71,12 @@ impl D3plot {
 
         // Read header
         let header = reader.read_header()?;
-
-        // TODO: Implement proper d3plot geometry section parsing
-        // The d3plot format has many sections between header and node data:
-        // - Material section
-        // - Fluid material data
-        // - SPH element data flags
-        // - Particle data
-        // - Geometry data (coordinates)
-        // - User IDs
-        // - Rigid body description
-        // - etc.
-
-        // For now, create empty geometry and states to test header reading
-        let geometry = Geometry::new();
-        let states = Vec::new();
-
+        
         // Read geometry
-        // let geometry = reader.read_geometry(&header)?;
-
+        let geometry = reader.read_geometry(&header)?;
+        
         // Read all states
-        // let states = reader.read_all_states(&header, &geometry)?;
+        let states = reader.read_all_states(&header, &geometry)?;
 
         // Get all file paths
         let file_paths = reader.get_file_paths();

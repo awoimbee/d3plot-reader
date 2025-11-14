@@ -1,22 +1,22 @@
 #!/usr/bin/env python3
-"""
-Basic usage example for d3plot-py library.
+"""Basic usage example for d3plot-py library.
 
 This script demonstrates how to read and access data from LS-DYNA d3plot files.
 """
 
 import sys
+
 from d3plot_py import D3plot
 
 
 def print_separator(title=""):
     """Print a separator line with optional title."""
     if title:
-        print(f"\n{'='*60}")
+        print(f"\n{'=' * 60}")
         print(f"  {title}")
-        print('='*60)
+        print("=" * 60)
     else:
-        print('-'*60)
+        print("-" * 60)
 
 
 def main():
@@ -61,7 +61,7 @@ def main():
 
         # Bounding box
         bbox_min, bbox_max = geometry.bounding_box()
-        print(f"\nBounding box:")
+        print("\nBounding box:")
         print(f"  Min: ({bbox_min[0]:.3f}, {bbox_min[1]:.3f}, {bbox_min[2]:.3f})")
         print(f"  Max: ({bbox_max[0]:.3f}, {bbox_max[1]:.3f}, {bbox_max[2]:.3f})")
 
@@ -120,7 +120,7 @@ def main():
             print(f"Time: {first_state.time}")
 
             node_data = first_state.node_data
-            print(f"\nNode data:")
+            print("\nNode data:")
             print(f"  Number of nodes: {node_data.num_nodes()}")
             print(f"  Has velocities: {node_data.has_velocities}")
             print(f"  Has accelerations: {node_data.has_accelerations}")
@@ -168,13 +168,12 @@ def main():
 
             if displacements:
                 magnitudes = [
-                    (d[0]**2 + d[1]**2 + d[2]**2)**0.5
-                    for d in displacements
+                    (d[0] ** 2 + d[1] ** 2 + d[2] ** 2) ** 0.5 for d in displacements
                 ]
                 max_disp = max(magnitudes)
                 avg_disp = sum(magnitudes) / len(magnitudes)
 
-                print(f"\nDisplacement magnitude at final state:")
+                print("\nDisplacement magnitude at final state:")
                 print(f"  Maximum: {max_disp:.6e}")
                 print(f"  Average: {avg_disp:.6e}")
 

@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
-"""
-Simple test script for d3plot-py package.
-"""
+"""Simple test script for d3plot-py package."""
 
 import sys
+
 from d3plot_py import D3plot
+
 
 def test_basic():
     """Test basic d3plot reading functionality."""
-
     # Path to test file
     d3plot_path = "../data/test_data01/surface.d3plot"
 
@@ -72,7 +71,9 @@ def test_basic():
         bbox = geometry.bounding_box()
         if bbox:
             (min_x, min_y, min_z), (max_x, max_y, max_z) = bbox
-            print(f"✓ Bounding box: ({min_x:.2f}, {min_y:.2f}, {min_z:.2f}) to ({max_x:.2f}, {max_y:.2f}, {max_z:.2f})")
+            print(
+                f"✓ Bounding box: ({min_x:.2f}, {min_y:.2f}, {min_z:.2f}) to ({max_x:.2f}, {max_y:.2f}, {max_z:.2f})",
+            )
         else:
             print("✓ No nodes (empty bounding box)")
     except Exception as e:
@@ -86,7 +87,9 @@ def test_basic():
         if len(nodes) > 0:
             first_node = nodes[0]
             print(f"✓ First node ID: {first_node.id}")
-            print(f"✓ First node position: ({first_node.x:.6f}, {first_node.y:.6f}, {first_node.z:.6f})")
+            print(
+                f"✓ First node position: ({first_node.x:.6f}, {first_node.y:.6f}, {first_node.z:.6f})",
+            )
 
             # Test node methods
             pos = first_node.position()
@@ -146,19 +149,25 @@ def test_basic():
             # Test displacement access
             if node_data.num_nodes() > 0:
                 disp = node_data.displacement(0)
-                print(f"✓ First node displacement: ({disp[0]:.6e}, {disp[1]:.6e}, {disp[2]:.6e})")
+                print(
+                    f"✓ First node displacement: ({disp[0]:.6e}, {disp[1]:.6e}, {disp[2]:.6e})",
+                )
 
                 # Test velocities if available
                 if node_data.has_velocities:
                     vel = node_data.velocity(0)
                     if vel:
-                        print(f"✓ First node velocity: ({vel[0]:.6e}, {vel[1]:.6e}, {vel[2]:.6e})")
+                        print(
+                            f"✓ First node velocity: ({vel[0]:.6e}, {vel[1]:.6e}, {vel[2]:.6e})",
+                        )
 
                 # Test accelerations if available
                 if node_data.has_accelerations:
                     acc = node_data.acceleration(0)
                     if acc:
-                        print(f"✓ First node acceleration: ({acc[0]:.6e}, {acc[1]:.6e}, {acc[2]:.6e})")
+                        print(
+                            f"✓ First node acceleration: ({acc[0]:.6e}, {acc[1]:.6e}, {acc[2]:.6e})",
+                        )
 
             # Test global variables
             global_vars = first_state.global_variables()
@@ -207,7 +216,7 @@ def test_basic():
         file_paths = d3plot.file_paths()
         print(f"✓ Number of files used: {len(file_paths)}")
         for i, path in enumerate(file_paths):
-            print(f"  File {i+1}: {path}")
+            print(f"  File {i + 1}: {path}")
     except Exception as e:
         print(f"✗ Failed to get file paths: {e}")
         return False
@@ -215,16 +224,16 @@ def test_basic():
     # Test 10: repr methods
     print("\n[TEST 10] Testing __repr__ methods...")
     try:
-        print(f"✓ D3plot repr: {repr(d3plot)}")
-        print(f"✓ Header repr: {repr(header)}")
-        print(f"✓ Geometry repr: {repr(geometry)}")
+        print(f"✓ D3plot repr: {d3plot!r}")
+        print(f"✓ Header repr: {header!r}")
+        print(f"✓ Geometry repr: {geometry!r}")
         if len(nodes) > 0:
-            print(f"✓ Node repr: {repr(nodes[0])}")
+            print(f"✓ Node repr: {nodes[0]!r}")
         if len(shells) > 0:
-            print(f"✓ Element repr: {repr(shells[0])}")
+            print(f"✓ Element repr: {shells[0]!r}")
         if len(states) > 0:
-            print(f"✓ State repr: {repr(states[0])}")
-            print(f"✓ NodeData repr: {repr(states[0].node_data)}")
+            print(f"✓ State repr: {states[0]!r}")
+            print(f"✓ NodeData repr: {states[0].node_data!r}")
     except Exception as e:
         print(f"✗ Failed __repr__ tests: {e}")
         return False
@@ -234,6 +243,7 @@ def test_basic():
     print("=" * 70)
     return True
 
+
 if __name__ == "__main__":
     try:
         success = test_basic()
@@ -241,5 +251,6 @@ if __name__ == "__main__":
     except Exception as e:
         print(f"\n✗ Unexpected error: {e}")
         import traceback
+
         traceback.print_exc()
         sys.exit(1)

@@ -7,7 +7,7 @@ name = "d3plot"
 version = "0.1.0"
 description = "Python bindings for reading LS-DYNA d3plot files"
 readme = "README.md"
-requires-python = ">=3.7"
+requires-python = ">=3.10"
 license = { text = "MIT OR Apache-2.0" }
 keywords = ["ls-dyna", "d3plot", "fem", "engineering", "simulation", "cae"]
 authors = [
@@ -31,8 +31,16 @@ classifiers = [
     "Topic :: Software Development :: Libraries :: Python Modules",
 ]
 
+[dependency-groups]
+dev = [
+    "ruff > 0.11",
+]
+
 [project.urls]
 Homepage = "https://github.com/yourusername/d3plot-rs"
 Repository = "https://github.com/yourusername/d3plot-rs"
 Documentation = "https://github.com/yourusername/d3plot-rs"
 "Bug Tracker" = "https://github.com/yourusername/d3plot-rs/issues"
+
+[tool.ruff.lint]
+select = ["ALL"]

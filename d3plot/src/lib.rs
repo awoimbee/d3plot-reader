@@ -13,6 +13,7 @@
 //! - Read state data for multiple time steps
 //! - Support for both single-precision and double-precision files
 //! - Support for multiple d3plot family files (d3plot, d3plot01, d3plot02, etc.)
+//! - Support for femzip-compressed files (with `femzip` feature)
 //!
 //! ## Example
 //!
@@ -23,19 +24,48 @@
 //! println!("Number of nodes: {}", d3plot.num_nodes());
 //! println!("Number of time steps: {}", d3plot.num_states());
 //! ```
+//!
+//! ## Femzip Support
+//!
+//! To enable femzip support, compile with the `femzip` feature:
+//!
+//! ```toml
+//! [dependencies]
+//! d3plot = { version = "*", features = ["femzip"] }
+//! ```
+//!
+//! Then you can read compressed files:
+//!
+//! ```no_run
+//! # #[cfg(feature = "femzip")]
+//! # {
+//! use d3plot::D3plot;
+//!
+//! let d3plot = D3plot::open_femzip("d3plot.fz", None)
+//!     .expect("Failed to open femzip file");
+//! # }
+//! ```
 
 pub mod error;
 pub mod geometry;
 pub mod header;
 pub mod parser;
 pub mod reader;
+pub mod sanitize;
 pub mod state;
+
+#[cfg(feature = "femzip")]
+pub mod femzip;
 
 pub use error::{D3plotError, Result};
 pub use geometry::{Element, ElementType, Geometry, Node};
 pub use header::Header;
 pub use reader::D3plotReader;
+pub use sanitize::{SanitizeConfig, SanitizeStats};
 pub use state::{ElementData, NodeData, State};
+
+#[cfg(feature = "femzip")]
+pub use femzip::{is_femzip_file, FemzipAPI, FemzipReader};
 
 use std::path::{Path, PathBuf};
 
@@ -46,6 +76,7 @@ pub struct D3plot {
     geometry: Geometry,
     states: Vec<State>,
     file_paths: Vec<PathBuf>,
+    sanitize_stats: SanitizeStats,
 }
 
 impl D3plot {
@@ -53,6 +84,9 @@ impl D3plot {
     ///
     /// This function will automatically detect and read all family files
     /// (d3plot, d3plot01, d3plot02, etc.) if they exist.
+    ///
+    /// If the femzip feature is enabled, it will also detect and read
+    /// femzip-compressed files (.fz extension).
     ///
     /// # Arguments
     ///
@@ -67,6 +101,15 @@ impl D3plot {
     /// ```
     pub fn open<P: AsRef<Path>>(path: P) -> Result<Self> {
         let path = path.as_ref();
+
+        // Check if it's a femzip file
+        #[cfg(feature = "femzip")]
+        {
+            if is_femzip_file(path) {
+                return Self::open_femzip(path, None);
+            }
+        }
+
         let mut reader = D3plotReader::new(path)?;
 
         // Read header
@@ -81,12 +124,71 @@ impl D3plot {
         // Get all file paths
         let file_paths = reader.get_file_paths();
 
-        Ok(D3plot {
+        // Create D3plot instance and sanitize data
+        let mut d3plot = D3plot {
             header,
             geometry,
             states,
             file_paths,
-        })
+            sanitize_stats: SanitizeStats::default(),
+        };
+
+        // Auto-sanitize the data
+        d3plot.sanitize();
+
+        Ok(d3plot)
+    }
+
+    /// Open and read a femzip-compressed d3plot file
+    ///
+    /// This function specifically reads femzip-compressed d3plot files.
+    /// Requires the femzip feature to be enabled and femzip libraries to be available.
+    ///
+    /// # Arguments
+    ///
+    /// * `path` - Path to the femzip file (typically .fz extension)
+    /// * `lib_path` - Optional path to femzip library directory
+    ///
+    /// # Example
+    ///
+    /// ```no_run
+    /// # #[cfg(feature = "femzip")]
+    /// # {
+    /// use d3plot::D3plot;
+    ///
+    /// let d3plot = D3plot::open_femzip("d3plot.fz", None)
+    ///     .expect("Failed to open femzip file");
+    /// # }
+    /// ```
+    #[cfg(feature = "femzip")]
+    pub fn open_femzip<P: AsRef<Path>>(path: P, lib_path: Option<&Path>) -> Result<Self> {
+        use femzip::FemzipReader;
+
+        let path = path.as_ref();
+        let mut reader = FemzipReader::new(path, lib_path)?;
+
+        // Read header
+        let header = reader.read_header()?;
+
+        // Read geometry
+        let geometry = reader.read_geometry(&header)?;
+
+        // Read all states
+        let states = reader.read_all_states(&header, &geometry)?;
+
+        // Create D3plot instance and sanitize data
+        let mut d3plot = D3plot {
+            header,
+            geometry,
+            states,
+            file_paths: vec![path.to_path_buf()],
+            sanitize_stats: SanitizeStats::default(),
+        };
+
+        // Auto-sanitize the data
+        d3plot.sanitize();
+
+        Ok(d3plot)
     }
 
     /// Get the header information
@@ -142,6 +244,59 @@ impl D3plot {
     /// Get title from header
     pub fn title(&self) -> &str {
         self.header.title()
+    }
+
+    /// Get sanitization statistics
+    pub fn sanitize_stats(&self) -> &SanitizeStats {
+        &self.sanitize_stats
+    }
+
+    /// Sanitize the d3plot data to fix common corruption issues
+    fn sanitize(&mut self) {
+        use sanitize::*;
+
+        let config = SanitizeConfig::default();
+        let mut stats = SanitizeStats::default();
+
+        // Sanitize node coordinates
+        stats.nan_coordinates_fixed = sanitize_nodes(self.geometry.nodes_mut(), &config);
+
+        // Sanitize node IDs
+        stats.duplicate_node_ids_fixed = fix_duplicate_node_ids(self.geometry.nodes_mut(), &config);
+
+        // Sanitize element node indices
+        let (solid_fixes, shell_fixes, beam_fixes) =
+            sanitize_element_indices(&mut self.geometry, &config);
+        stats.invalid_solid_indices_fixed = solid_fixes;
+        stats.invalid_shell_indices_fixed = shell_fixes;
+        stats.invalid_beam_indices_fixed = beam_fixes;
+
+        // Sanitize element IDs
+        let (solid_id_fixes, shell_id_fixes, beam_id_fixes) =
+            fix_duplicate_element_ids(&mut self.geometry, &config);
+        stats.duplicate_solid_ids_fixed = solid_id_fixes;
+        stats.duplicate_shell_ids_fixed = shell_id_fixes;
+        stats.duplicate_beam_ids_fixed = beam_id_fixes;
+
+        // Sanitize state data
+        let state_stats = sanitize_state_data(&mut self.states, &config);
+        stats.nan_displacements_fixed = state_stats.nan_displacements_fixed;
+        stats.nan_velocities_fixed = state_stats.nan_velocities_fixed;
+        stats.nan_accelerations_fixed = state_stats.nan_accelerations_fixed;
+        stats.nan_temperatures_fixed = state_stats.nan_temperatures_fixed;
+
+        // Fix time monotonicity
+        stats.time_corrections = fix_time_monotonicity(&mut self.states, &config);
+
+        self.sanitize_stats = stats;
+
+        // Log summary if any fixes were applied
+        if self.sanitize_stats.has_fixes() {
+            eprintln!(
+                "\n✓ Data sanitization complete: {} fixes applied",
+                self.sanitize_stats.total_fixes()
+            );
+        }
     }
 }
 

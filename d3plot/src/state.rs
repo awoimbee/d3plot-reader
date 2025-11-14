@@ -163,6 +163,11 @@ impl State {
         &self.node_data
     }
 
+    /// Get the node data mutably
+    pub fn node_data_mut(&mut self) -> &mut NodeData {
+        &mut self.node_data
+    }
+
     /// Get solid element data if available
     pub fn solid_data(&self) -> Option<&ElementData> {
         self.solid_data.as_ref()

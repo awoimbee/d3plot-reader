@@ -113,11 +113,11 @@ impl Element {
         })
     }
 
-    /// Create a new beam element (2 nodes)
+    /// Create a new beam element (2-5 nodes)
     pub fn new_beam(id: i64, part_id: i32, material_id: i32, nodes: Vec<i64>) -> Result<Self> {
-        if nodes.len() != 2 && nodes.len() != 3 {
+        if nodes.len() < 2 || nodes.len() > 5 {
             return Err(D3plotError::invalid_geometry(format!(
-                "Beam element must have 2 or 3 nodes, got {}",
+                "Beam element must have 2-5 nodes, got {}",
                 nodes.len()
             )));
         }
@@ -255,6 +255,11 @@ impl Geometry {
         &self.nodes
     }
 
+    /// Get all nodes mutably
+    pub fn nodes_mut(&mut self) -> &mut [Node] {
+        &mut self.nodes
+    }
+
     /// Get a specific node by index
     pub fn node(&self, index: usize) -> Option<&Node> {
         self.nodes.get(index)
@@ -270,6 +275,11 @@ impl Geometry {
         &self.solids
     }
 
+    /// Get all solid elements mutably
+    pub fn solids_mut(&mut self) -> &mut [Element] {
+        &mut self.solids
+    }
+
     /// Get a specific solid element by index
     pub fn solid(&self, index: usize) -> Option<&Element> {
         self.solids.get(index)
@@ -278,6 +288,11 @@ impl Geometry {
     /// Get all shell elements
     pub fn shells(&self) -> &[Element] {
         &self.shells
+    }
+
+    /// Get all shell elements mutably
+    pub fn shells_mut(&mut self) -> &mut [Element] {
+        &mut self.shells
     }
 
     /// Get a specific shell element by index
@@ -290,6 +305,11 @@ impl Geometry {
         &self.beams
     }
 
+    /// Get all beam elements mutably
+    pub fn beams_mut(&mut self) -> &mut [Element] {
+        &mut self.beams
+    }
+
     /// Get a specific beam element by index
     pub fn beam(&self, index: usize) -> Option<&Element> {
         self.beams.get(index)
@@ -298,6 +318,11 @@ impl Geometry {
     /// Get all thick shell elements
     pub fn thick_shells(&self) -> &[Element] {
         &self.thick_shells
+    }
+
+    /// Get all thick shell elements mutably
+    pub fn thick_shells_mut(&mut self) -> &mut [Element] {
+        &mut self.thick_shells
     }
 
     /// Get a specific thick shell element by index

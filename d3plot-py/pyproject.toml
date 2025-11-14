@@ -3,12 +3,12 @@ requires = ["maturin>=1.0,<2.0"]
 build-backend = "maturin"
 
 [project]
-name = "d3plot"
+name = "d3plot_py"
 version = "0.1.0"
 description = "Python bindings for reading LS-DYNA d3plot files"
 readme = "README.md"
 requires-python = ">=3.10"
-license = { text = "MIT OR Apache-2.0" }
+license = { text = "MIT" }
 keywords = ["ls-dyna", "d3plot", "fem", "engineering", "simulation", "cae"]
 authors = [
     { name = "Your Name", email = "your.email@example.com" }
@@ -18,22 +18,24 @@ classifiers = [
     "Intended Audience :: Science/Research",
     "Intended Audience :: Developers",
     "License :: OSI Approved :: MIT License",
-    "License :: OSI Approved :: Apache Software License",
     "Programming Language :: Rust",
-    "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.7",
-    "Programming Language :: Python :: 3.8",
-    "Programming Language :: Python :: 3.9",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
     "Topic :: Scientific/Engineering",
     "Topic :: Software Development :: Libraries :: Python Modules",
+]
+
+dependencies = [
+    "numpy>=1.20",
+    "vtk>=9.5.2",
 ]
 
 [dependency-groups]
 dev = [
     "ruff > 0.11",
+    "pytest >= 7.0",
 ]
 
 [project.urls]
@@ -44,3 +46,12 @@ Documentation = "https://github.com/yourusername/d3plot-rs"
 
 [tool.ruff.lint]
 select = ["ALL"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = [
+    "-v",  # verbose output
+    "--strict-markers",  # ensure markers are defined
+    "--strict-config",  # ensure config is valid
+    "-ra",  # show summary of all test outcomes
+]

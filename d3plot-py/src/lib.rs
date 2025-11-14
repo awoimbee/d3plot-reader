@@ -2,6 +2,7 @@
 //!
 //! This module provides Python bindings for the d3plot Rust library using PyO3.
 
+use numpy::{PyArray1, PyArray2, ToPyArray};
 use pyo3::exceptions::{PyIOError, PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
@@ -160,13 +161,60 @@ impl PyGeometry {
         self.inner.num_thick_shells()
     }
 
-    /// Get all nodes
+    /// Get all nodes as Python list (for compatibility)
     fn nodes(&self) -> Vec<PyNode> {
         self.inner
             .nodes()
             .iter()
             .map(|n| PyNode { inner: n.clone() })
             .collect()
+    }
+
+    /// Get node positions as a NumPy array (N x 3)
+    ///
+    /// Returns a 2D NumPy array where each row contains [x, y, z] coordinates.
+    /// This method is significantly faster than nodes() for large datasets as it
+    /// avoids creating Python objects for each node.
+    ///
+    /// Returns:
+    ///     numpy.ndarray: Array of shape (num_nodes, 3) with dtype float32
+    ///
+    /// Example:
+    ///     >>> positions = geometry.node_positions()
+    ///     >>> print(positions.shape)  # (num_nodes, 3)
+    ///     >>> x_coords = positions[:, 0]
+    fn node_positions<'py>(&self, py: Python<'py>) -> Bound<'py, PyArray2<f32>> {
+        let nodes = self.inner.nodes();
+        let n = nodes.len();
+        let mut data = Vec::with_capacity(n * 3);
+        for node in nodes {
+            data.push(node.x);
+            data.push(node.y);
+            data.push(node.z);
+        }
+        PyArray2::from_vec2_bound(
+            py,
+            &vec![data]
+                .into_iter()
+                .flat_map(|row| row.chunks(3).map(|c| c.to_vec()).collect::<Vec<_>>())
+                .collect::<Vec<_>>(),
+        )
+        .unwrap()
+    }
+
+    /// Get node IDs as a NumPy array
+    ///
+    /// Returns a 1D NumPy array of all node IDs.
+    ///
+    /// Returns:
+    ///     numpy.ndarray: Array of shape (num_nodes,) with dtype int64
+    ///
+    /// Example:
+    ///     >>> node_ids = geometry.node_ids()
+    ///     >>> print(node_ids[0])  # First node ID
+    fn node_ids<'py>(&self, py: Python<'py>) -> Bound<'py, PyArray1<i64>> {
+        let ids: Vec<i64> = self.inner.nodes().iter().map(|n| n.id).collect();
+        ids.to_pyarray_bound(py)
     }
 
     /// Get a specific node by index
@@ -178,7 +226,7 @@ impl PyGeometry {
             .ok_or_else(|| PyValueError::new_err(format!("Node index {} out of bounds", index)))
     }
 
-    /// Get all solid elements
+    /// Get all solid elements as Python list (for compatibility)
     fn solids(&self) -> Vec<PyElement> {
         self.inner
             .solids()
@@ -187,7 +235,7 @@ impl PyGeometry {
             .collect()
     }
 
-    /// Get all shell elements
+    /// Get all shell elements as Python list (for compatibility)
     fn shells(&self) -> Vec<PyElement> {
         self.inner
             .shells()
@@ -196,12 +244,71 @@ impl PyGeometry {
             .collect()
     }
 
-    /// Get all beam elements
+    /// Get all beam elements as Python list (for compatibility)
     fn beams(&self) -> Vec<PyElement> {
         self.inner
             .beams()
             .iter()
             .map(|e| PyElement { inner: e.clone() })
+            .collect()
+    }
+
+    /// Get solid element IDs as a NumPy array
+    ///
+    /// Returns:
+    ///     numpy.ndarray: Array of shape (num_solids,) with dtype int64
+    fn solid_ids<'py>(&self, py: Python<'py>) -> Bound<'py, PyArray1<i64>> {
+        let ids: Vec<i64> = self.inner.solids().iter().map(|e| e.id).collect();
+        ids.to_pyarray_bound(py)
+    }
+
+    /// Get shell element IDs as a NumPy array
+    ///
+    /// Returns:
+    ///     numpy.ndarray: Array of shape (num_shells,) with dtype int64
+    fn shell_ids<'py>(&self, py: Python<'py>) -> Bound<'py, PyArray1<i64>> {
+        let ids: Vec<i64> = self.inner.shells().iter().map(|e| e.id).collect();
+        ids.to_pyarray_bound(py)
+    }
+
+    /// Get beam element IDs as a NumPy array
+    ///
+    /// Returns:
+    ///     numpy.ndarray: Array of shape (num_beams,) with dtype int64
+    fn beam_ids<'py>(&self, py: Python<'py>) -> Bound<'py, PyArray1<i64>> {
+        let ids: Vec<i64> = self.inner.beams().iter().map(|e| e.id).collect();
+        ids.to_pyarray_bound(py)
+    }
+
+    /// Get shell connectivity as a list of NumPy arrays
+    ///
+    /// Returns a list where each element is a NumPy array containing the node IDs
+    /// for that shell element. Shell elements can have different numbers of nodes
+    /// (e.g., triangular vs quadrilateral shells), so a list is used instead of a 2D array.
+    ///
+    /// Returns:
+    ///     list[numpy.ndarray]: List of arrays, each with shape (nodes_per_element,) and dtype int64
+    fn shell_connectivity<'py>(&self, py: Python<'py>) -> Vec<Bound<'py, PyArray1<i64>>> {
+        self.inner
+            .shells()
+            .iter()
+            .map(|e| e.nodes.to_pyarray_bound(py))
+            .collect()
+    }
+
+    /// Get solid connectivity as a list of NumPy arrays
+    ///
+    /// Returns a list where each element is a NumPy array containing the node IDs
+    /// for that solid element. Solid elements can have different numbers of nodes
+    /// (e.g., tetrahedra vs hexahedra), so a list is used instead of a 2D array.
+    ///
+    /// Returns:
+    ///     list[numpy.ndarray]: List of arrays, each with shape (nodes_per_element,) and dtype int64
+    fn solid_connectivity<'py>(&self, py: Python<'py>) -> Vec<Bound<'py, PyArray1<i64>>> {
+        self.inner
+            .solids()
+            .iter()
+            .map(|e| e.nodes.to_pyarray_bound(py))
             .collect()
     }
 
@@ -248,7 +355,7 @@ impl PyNodeData {
             .ok_or_else(|| PyValueError::new_err(format!("Node index {} out of bounds", index)))
     }
 
-    /// Get all displacements as list of tuples
+    /// Get all displacements as list of tuples (for compatibility)
     fn displacements(&self) -> Vec<(f32, f32, f32)> {
         self.inner
             .displacements
@@ -257,12 +364,36 @@ impl PyNodeData {
             .collect()
     }
 
+    /// Get all displacements as a NumPy array (N x 3)
+    ///
+    /// Returns a 2D NumPy array where each row contains [dx, dy, dz] displacement components.
+    /// This method is significantly faster than displacements() for large datasets as it
+    /// avoids Python object creation overhead.
+    ///
+    /// Returns:
+    ///     numpy.ndarray: Array of shape (num_nodes, 3) with dtype float32
+    ///
+    /// Example:
+    ///     >>> disps = node_data.displacements_array()
+    ///     >>> magnitude = np.linalg.norm(disps, axis=1)  # Compute displacement magnitude
+    fn displacements_array<'py>(&self, py: Python<'py>) -> Bound<'py, PyArray2<f32>> {
+        let n = self.inner.displacements.len();
+        let mut data = Vec::with_capacity(n * 3);
+        for disp in &self.inner.displacements {
+            data.push(disp[0]);
+            data.push(disp[1]);
+            data.push(disp[2]);
+        }
+        PyArray2::from_vec2_bound(py, &data.chunks(3).map(|c| c.to_vec()).collect::<Vec<_>>())
+            .unwrap()
+    }
+
     /// Get velocity for a specific node as (x, y, z)
     fn velocity(&self, index: usize) -> PyResult<Option<(f32, f32, f32)>> {
         Ok(self.inner.velocity(index).map(|v| (v[0], v[1], v[2])))
     }
 
-    /// Get all velocities as list of tuples (if available)
+    /// Get all velocities as list of tuples (if available) - for compatibility
     fn velocities(&self) -> Option<Vec<(f32, f32, f32)>> {
         self.inner
             .velocities
@@ -270,12 +401,38 @@ impl PyNodeData {
             .map(|vels| vels.iter().map(|v| (v[0], v[1], v[2])).collect())
     }
 
+    /// Get all velocities as a NumPy array (N x 3) if available
+    ///
+    /// Returns a 2D NumPy array where each row contains [vx, vy, vz] velocity components.
+    /// Returns None if velocity data is not available in the d3plot file.
+    ///
+    /// Returns:
+    ///     Optional[numpy.ndarray]: Array of shape (num_nodes, 3) with dtype float32, or None
+    ///
+    /// Example:
+    ///     >>> vels = node_data.velocities_array()
+    ///     >>> if vels is not None:
+    ///     >>>     speed = np.linalg.norm(vels, axis=1)
+    fn velocities_array<'py>(&self, py: Python<'py>) -> Option<Bound<'py, PyArray2<f32>>> {
+        self.inner.velocities.as_ref().map(|vels| {
+            let n = vels.len();
+            let mut data = Vec::with_capacity(n * 3);
+            for vel in vels {
+                data.push(vel[0]);
+                data.push(vel[1]);
+                data.push(vel[2]);
+            }
+            PyArray2::from_vec2_bound(py, &data.chunks(3).map(|c| c.to_vec()).collect::<Vec<_>>())
+                .unwrap()
+        })
+    }
+
     /// Get acceleration for a specific node as (x, y, z)
     fn acceleration(&self, index: usize) -> PyResult<Option<(f32, f32, f32)>> {
         Ok(self.inner.acceleration(index).map(|a| (a[0], a[1], a[2])))
     }
 
-    /// Get all accelerations as list of tuples (if available)
+    /// Get all accelerations as list of tuples (if available) - for compatibility
     fn accelerations(&self) -> Option<Vec<(f32, f32, f32)>> {
         self.inner
             .accelerations
@@ -283,14 +440,54 @@ impl PyNodeData {
             .map(|accs| accs.iter().map(|a| (a[0], a[1], a[2])).collect())
     }
 
+    /// Get all accelerations as a NumPy array (N x 3) if available
+    ///
+    /// Returns a 2D NumPy array where each row contains [ax, ay, az] acceleration components.
+    /// Returns None if acceleration data is not available in the d3plot file.
+    ///
+    /// Returns:
+    ///     Optional[numpy.ndarray]: Array of shape (num_nodes, 3) with dtype float32, or None
+    ///
+    /// Example:
+    ///     >>> accs = node_data.accelerations_array()
+    ///     >>> if accs is not None:
+    ///     >>>     max_acc = np.max(np.linalg.norm(accs, axis=1))
+    fn accelerations_array<'py>(&self, py: Python<'py>) -> Option<Bound<'py, PyArray2<f32>>> {
+        self.inner.accelerations.as_ref().map(|accs| {
+            let n = accs.len();
+            let mut data = Vec::with_capacity(n * 3);
+            for acc in accs {
+                data.push(acc[0]);
+                data.push(acc[1]);
+                data.push(acc[2]);
+            }
+            PyArray2::from_vec2_bound(py, &data.chunks(3).map(|c| c.to_vec()).collect::<Vec<_>>())
+                .unwrap()
+        })
+    }
+
     /// Get temperature for a specific node
     fn temperature(&self, index: usize) -> PyResult<Option<f32>> {
         Ok(self.inner.temperature(index))
     }
 
-    /// Get all temperatures (if available)
+    /// Get all temperatures (if available) - for compatibility
     fn temperatures(&self) -> Option<Vec<f32>> {
         self.inner.temperatures.clone()
+    }
+
+    /// Get all temperatures as a NumPy array if available
+    ///
+    /// Returns a 1D NumPy array of temperature values for each node.
+    /// Returns None if temperature data is not available in the d3plot file.
+    ///
+    /// Returns:
+    ///     Optional[numpy.ndarray]: Array of shape (num_nodes,) with dtype float32, or None
+    fn temperatures_array<'py>(&self, py: Python<'py>) -> Option<Bound<'py, PyArray1<f32>>> {
+        self.inner
+            .temperatures
+            .as_ref()
+            .map(|temps| temps.to_pyarray_bound(py))
     }
 
     /// Check if velocities are available
@@ -345,9 +542,25 @@ impl PyState {
         }
     }
 
-    /// Get global variables (if available)
+    /// Get global variables (if available) - for compatibility
     fn global_variables(&self) -> Option<Vec<f32>> {
         Some(self.inner.global_data.clone()).filter(|v| !v.is_empty())
+    }
+
+    /// Get global variables as a NumPy array if available
+    ///
+    /// Returns a 1D NumPy array of global variable values for this state.
+    /// Returns None if no global variables are available.
+    ///
+    /// Returns:
+    ///     Optional[numpy.ndarray]: Array of shape (num_global_vars,) with dtype float32, or None
+    fn global_variables_array<'py>(&self, py: Python<'py>) -> Option<Bound<'py, PyArray1<f32>>> {
+        let data = self.inner.global_data.clone();
+        if data.is_empty() {
+            None
+        } else {
+            Some(data.to_pyarray_bound(py))
+        }
     }
 
     fn __repr__(&self) -> String {

@@ -22,5 +22,10 @@ required-features = []
 byteorder.workspace = true
 thiserror.workspace = true
 nom.workspace = true
+libloading = { version = "0.8", optional = true }
+
+[features]
+default = []
+femzip = ["libloading"]
 
 [dev-dependencies]

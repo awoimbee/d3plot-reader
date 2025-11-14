@@ -14,6 +14,8 @@ crate-type = ["cdylib"]
 [dependencies]
 d3plot = { path = "../d3plot" }
 pyo3.workspace = true
+numpy = "0.22"
+ndarray = "0.16"
 
 [profile.release]
 lto = true
